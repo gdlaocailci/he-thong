@@ -1110,19 +1110,37 @@ function kichHoatGiongNoiChoRTE(editorEl, btnMicEl, textareaGoc) {
     function chayNghiepVu(hanhDong) {
         const loai = document.getElementById('loaiVanBan').value;
         if(hanhDong === 'PhanTichAI') {
-            let nd = "", pl = "";
-            if (loai==='1') { nd=document.getElementById('noiDungTruyenAI_1').value; pl="Phiếu đánh giá tiết dạy sư phạm"; }
-            else if (loai==='2') { nd=document.getElementById('noiDungTruyenAI_2').value; pl="Biên bản hành chính sự việc"; }
-            else if (loai==='8') { nd=document.getElementById('noiDungTruyenAI_8').value; pl="Biên bản họp chi bộ"; }
+            let elNguon = null, pl = "", thongBaoTrong = "Chưa có nội dung để phân tích!";
+            if (loai==='1') { elNguon = document.getElementById('noiDungTruyenAI_1'); pl="Phiếu đánh giá tiết dạy sư phạm"; thongBaoTrong = "Chưa có diễn biến giờ học!"; }
+            else if (loai==='2') { elNguon = document.getElementById('noiDungTruyenAI_2'); pl="Biên bản hành chính sự việc"; thongBaoTrong = "Chưa có nội dung diễn biến sự việc!"; }
+            else if (loai==='8') { elNguon = document.getElementById('noiDungTruyenAI_8'); pl="Biên bản họp chi bộ"; thongBaoTrong = "Chưa có nội dung ý kiến chi bộ!"; }
             
-            if(!nd.trim()) return HeThong.thongBao("Chưa có diễn biến giờ học!", "loi");
+            let nd = "";
+            if (elNguon) {
+                nd = elNguon.rteObject ? lamSachDuLieuTruocKhiGui(elNguon.rteObject.innerHTML) : (elNguon.value || "").trim();
+            }
+            if(!nd.trim()) return HeThong.thongBao(thongBaoTrong, "loi");
             HeThong.hienTai(true, "🤖 Tôi đang suy nghĩ...");
             
             HeThong.goiMayChu('PhanTichAI', { noiDung: nd, chuoiPhanLoai: pl }, (kq) => {
                 HeThong.hienTai(false);
+                if(!kq) return HeThong.thongBao("Không nhận được phản hồi từ máy chủ AI.", "loi");
                 if(typeof kq === 'string' && kq.startsWith("LỖI")) return HeThong.thongBao(kq, "loi");
+                if(typeof kq === 'object' && kq.trangThai === "Loi") return HeThong.thongBao(kq.thongBao || "Lỗi xử lý AI.", "loi");
                 try {
-                    let json = typeof kq === 'string' ? JSON.parse(kq.replace(/```json/gi, '').replace(/```/g, '').trim()) : kq;
+                    let json = kq;
+                    if (typeof kq === 'string') {
+                        let sach = kq.replace(/```json/gi, '').replace(/```/g, '').trim();
+                        try { json = JSON.parse(sach); }
+                        catch (errParse) {
+                            let dau = sach.indexOf('{'), cuoi = sach.lastIndexOf('}');
+                            if (dau !== -1 && cuoi > dau) json = JSON.parse(sach.substring(dau, cuoi + 1));
+                            else throw errParse;
+                        }
+                    }
+                    if (!json || typeof json !== 'object' || json.trangThai === "Loi") {
+                        return HeThong.thongBao((json && json.thongBao) ? json.thongBao : "Lỗi định dạng AI trả về.", "loi");
+                    }
                     const fill = (id, val) => { 
                         let e = document.getElementById(id); 
                         if(e){ 
@@ -1138,7 +1156,7 @@ function kichHoatGiongNoiChoRTE(editorEl, btnMicEl, textareaGoc) {
                             setTimeout(()=>e.style.backgroundColor="transparent",1500); 
                         }
                     };
-                    if(loai==='1') { fill('ketQuaUuDiem_1', json.UuDiem); fill('ketQuaHanChe_1', json.HanChe); fill('ketQuaCaiTien_1', json.CaiTien); for(let i=1;i<=12;i++){ let oi = document.querySelector(`#khoi_1 input[data-key="Diem_TC${i}"]`); if(oi && json['Diem_TC'+i]!==undefined){ oi.value=json['Diem_TC'+i]; oi.style.backgroundColor="#dcfce7"; setTimeout(()=>oi.style.backgroundColor="transparent",1500); }} tinhTongDiemThanhPhan(1); }
+                    if(loai==='1') { fill('ketQuaUuDiem_1', json.UuDiem); fill('ketQuaHanChe_1', json.HanChe); fill('ketQuaCaiTien_1', json.CaiTien); for(let i=1;i<=12;i++){ let oi = document.querySelector(`#khoi_1 input[data-key="Diem_TC${i}"]`); if(oi && json['Diem_TC'+i]!==undefined && !isNaN(parseFloat(json['Diem_TC'+i]))){ oi.value=json['Diem_TC'+i]; oi.style.backgroundColor="#dcfce7"; setTimeout(()=>oi.style.backgroundColor="transparent",1500); }} tinhTongDiemThanhPhan(1); }
                     else if(loai==='2') { fill('ketQuaKetLuan_2', json.KetLuan); } else if(loai==='8') { fill('ketQuaUuDiem_8', json.UuDiem); fill('ketQuaKhuyetDiem_8', json.HanChe); }
                     HeThong.thongBao("🤖 phân tích hoàn tất.");
                 } catch(e) { HeThong.thongBao("Lỗi định dạng AI trả về.", "loi"); }
